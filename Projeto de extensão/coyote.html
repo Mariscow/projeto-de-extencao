@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coyote Motos — Gestão Simplificada</title>
+<link rel="stylesheet" href="coyote.css">
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><div class="logo">🐺</div><div><strong>Coyote Motos</strong><small>ERP • Gestão simplificada</small></div></div>
+  <nav class="nav" aria-label="Menu principal">
+    <button class="active" data-page="dashboard"><span class="ico">▦</span>Painel</button>
+    <button data-page="estoque"><span class="ico">▤</span>Estoque</button>
+    <button data-page="fornecedores"><span class="ico">♧</span>Fornecedores</button>
+    <button data-page="contas"><span class="ico">◷</span>Contas a pagar</button>
+  </nav>
+  <div class="side-note">Controle simples para o dia a dia da loja.</div>
+</aside>
+<main class="main">
+  <header class="topbar"><div><strong id="top-title">Painel geral</strong><br><small>Resumo da operação</small></div><div class="topbar-right"><span class="today" id="today"></span><button class="btn" type="button" onclick="document.getElementById('backup-file').click()" title="Restaurar dados de um backup">↥ Importar</button><button class="btn" type="button" onclick="exportBackup()" title="Salvar uma cópia dos dados">↧ Backup</button><input id="backup-file" type="file" accept="application/json,.json" class="hidden" onchange="importBackup(event)"></div></header>
+  <div class="content">
+    <section id="page-dashboard">
+      <div class="page-head"><div><h1>Bom trabalho!</h1><p>Acompanhe o estoque e as contas da sua loja.</p></div><button class="btn primary" onclick="openProduct()">＋ Cadastrar peça</button></div>
+      <div class="cards">
+        <div class="stat"><div class="stat-top">Produtos cadastrados <span class="stat-icon">▤</span></div><strong id="stat-products">0</strong><small>Tipos de peças no sistema</small></div>
+        <div class="stat"><div class="stat-top">Itens em estoque <span class="stat-icon">▦</span></div><strong id="stat-units">0</strong><small>Soma das quantidades</small></div>
+        <div class="stat"><div class="stat-top">Estoque baixo <span class="stat-icon">⚠</span></div><strong id="stat-low">0</strong><small>Produtos no mínimo ou abaixo</small></div>
+        <div class="stat"><div class="stat-top">Contas em aberto <span class="stat-icon">◷</span></div><strong id="stat-bills">R$ 0,00</strong><small>Valores ainda não pagos</small></div>
+      </div>
+      <div id="dash-alert" class="notice hidden" role="status" aria-live="polite"></div>
+      <div class="dashboard-grid">
+        <div class="panel"><div class="panel-head"><h2>Peças com estoque baixo</h2><button class="subtle-link" onclick="navigate('estoque')">Ver estoque →</button></div><div id="low-list" class="list"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Próximos vencimentos</h2><button class="subtle-link" onclick="navigate('contas')">Ver contas →</button></div><div id="due-list" class="list"></div></div>
+      </div>
+    </section>
+    <section id="page-estoque" class="hidden">
+      <div class="page-head"><div><h1>Estoque</h1><p>Cadastre peças e acompanhe as entradas e saídas.</p></div><button class="btn primary" onclick="openProduct()">＋ Nova peça</button></div>
+      <div class="panel"><div class="toolbar"><input class="field search" id="product-search" aria-label="Buscar peças" placeholder="Buscar por nome, código ou categoria..." oninput="renderProducts()"><button class="btn" onclick="openMovement()">↕ Registrar movimentação</button></div><div class="table-wrap"><table><thead><tr><th>Código</th><th>Peça</th><th>Categoria</th><th>Qtd.</th><th>Mínimo</th><th>Preço de venda</th><th>Status</th><th>Ações</th></tr></thead><tbody id="product-rows"></tbody></table></div></div>
+    </section>
+    <section id="page-fornecedores" class="hidden">
+      <div class="page-head"><div><h1>Fornecedores</h1><p>Tenha os contatos dos fornecedores em um só lugar.</p></div><button class="btn primary" onclick="openSupplier()">＋ Novo fornecedor</button></div>
+      <div class="panel"><div class="toolbar"><input class="field search" id="supplier-search" aria-label="Buscar fornecedores" placeholder="Buscar fornecedor..." oninput="renderSuppliers()"></div><div class="table-wrap"><table><thead><tr><th>Fornecedor</th><th>Contato</th><th>Telefone</th><th>E-mail</th><th>Ações</th></tr></thead><tbody id="supplier-rows"></tbody></table></div></div>
+    </section>
+    <section id="page-contas" class="hidden">
+      <div class="page-head"><div><h1>Contas a pagar</h1><p>Organize os pagamentos e evite perder vencimentos.</p></div><button class="btn primary" onclick="openBill()">＋ Nova conta</button></div>
+      <div class="panel"><div class="toolbar"><input class="field search" id="bill-search" aria-label="Buscar contas a pagar" placeholder="Buscar por descrição ou fornecedor..." oninput="renderBills()"><select class="field" style="max-width:180px" id="bill-filter" onchange="renderBills()"><option value="todas">Todas as contas</option><option value="aberta">Em aberto</option><option value="paga">Pagas</option></select></div><div class="table-wrap"><table><thead><tr><th>Descrição</th><th>Fornecedor</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead><tbody id="bill-rows"></tbody></table></div></div>
+    </section>
+  </div>
+</main>
+</div>
+<div id="modal-root"></div><div id="toast-root"></div>
+<script>
+const KEY='coyote_motos_simples_v1';
+const blank={products:[],suppliers:[],bills:[],movements:[]};
+let db=load();
+function load(){try{return {...blank,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){return {...blank}}}
+function save(){localStorage.setItem(KEY,JSON.stringify(db));renderAll()}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function brl(v){return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+function localDate(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function dateBR(s){if(!s)return '—';let [y,m,d]=s.split('-');return `${d}/${m}/${y}`}
+function statusProduct(p){return Number(p.qty)<=Number(p.min)?'<span class="pill warn">Estoque baixo</span>':'<span class="pill ok">Normal</span>'}
+function billStatus(b){if(b.paid)return '<span class="pill ok">Paga</span>';if(b.due<localDate())return '<span class="pill bad">Vencida</span>';let soon=new Date(localDate());soon.setDate(soon.getDate()+7);if(b.due<=localDate(soon))return '<span class="pill warn">Próximo vencimento</span>';return '<span class="pill warn">Em aberto</span>'}
+function supplierName(id){return db.suppliers.find(s=>s.id===id)?.name||'Fornecedor não informado'}
+function navigate(page){document.querySelectorAll('[id^="page-"]').forEach(el=>el.classList.add('hidden'));document.getElementById('page-'+page).classList.remove('hidden');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));const titles={dashboard:'Painel geral',estoque:'Controle de estoque',fornecedores:'Fornecedores',contas:'Contas a pagar'};document.getElementById('top-title').textContent=titles[page]||'Coyote Motos';}
+document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
+function renderAll(){renderDashboard();renderProducts();renderSuppliers();renderBills()}
+function renderDashboard(){let low=db.products.filter(p=>Number(p.qty)<=Number(p.min));let unpaid=db.bills.filter(b=>!b.paid);document.getElementById('stat-products').textContent=db.products.length;document.getElementById('stat-units').textContent=db.products.reduce((n,p)=>n+Number(p.qty||0),0);document.getElementById('stat-low').textContent=low.length;document.getElementById('stat-bills').textContent=brl(unpaid.reduce((n,b)=>n+Number(b.amount||0),0));let alert=document.getElementById('dash-alert');let overdue=unpaid.filter(b=>b.due<localDate()).length;let soonDate=new Date();soonDate.setDate(soonDate.getDate()+7);let soon=unpaid.filter(b=>b.due>=localDate()&&b.due<=localDate(soonDate)).length;let messages=[];if(low.length)messages.push(`${low.length} produto(s) com estoque baixo`);if(overdue)messages.push(`${overdue} conta(s) vencida(s)`);if(soon)messages.push(`${soon} conta(s) vencendo nos próximos 7 dias`);if(messages.length){alert.innerHTML='<strong>⚠ Atenção:</strong> '+messages.map(esc).join(' · ')+'.';alert.classList.remove('hidden');alert.classList.toggle('critical',overdue>0)}else{alert.classList.add('hidden');alert.classList.remove('critical')}document.getElementById('low-list').innerHTML=low.length?low.slice(0,6).map(p=>`<div class="list-item"><div><strong>${esc(p.name)}</strong><small>Código: ${esc(p.code||'—')} · Mínimo: ${p.min}</small></div><span class="pill warn">${p.qty} un.</span></div>`).join(''):'<div class="empty">Nenhuma peça com estoque baixo.</div>';let due=unpaid.sort((a,b)=>a.due.localeCompare(b.due)).slice(0,6);document.getElementById('due-list').innerHTML=due.length?due.map(b=>`<div class="list-item"><div><strong>${esc(b.description)}</strong><small>${esc(supplierName(b.supplierId))} · Vence ${dateBR(b.due)}</small></div><div style="text-align:right"><strong>${brl(b.amount)}</strong><small>${b.due<localDate()?'Vencida':b.due===localDate()?'Vence hoje':'Em aberto'}</small></div></div>`).join(''):'<div class="empty">Nenhuma conta em aberto.</div>'}
+function renderProducts(){let q=(document.getElementById('product-search')?.value||'').toLowerCase();let rows=db.products.filter(p=>[p.name,p.code,p.category].join(' ').toLowerCase().includes(q));document.getElementById('product-rows').innerHTML=rows.length?rows.map(p=>`<tr><td>${esc(p.code||'—')}</td><td><strong>${esc(p.name)}</strong></td><td>${esc(p.category||'—')}</td><td>${p.qty}</td><td>${p.min}</td><td>${brl(p.price)}</td><td>${statusProduct(p)}</td><td><div class="actions"><button class="btn small" onclick="openProduct('${p.id}')">Editar</button><button class="btn small danger" onclick="deleteProduct('${p.id}')">Excluir</button></div></td></tr>`).join(''):'<tr><td colspan="8" class="empty">Nenhuma peça cadastrada.</td></tr>'}
+function renderSuppliers(){let q=(document.getElementById('supplier-search')?.value||'').toLowerCase();let rows=db.suppliers.filter(s=>[s.name,s.contact,s.phone,s.email].join(' ').toLowerCase().includes(q));document.getElementById('supplier-rows').innerHTML=rows.length?rows.map(s=>`<tr><td><strong>${esc(s.name)}</strong></td><td>${esc(s.contact||'—')}</td><td>${esc(s.phone||'—')}</td><td>${esc(s.email||'—')}</td><td><div class="actions"><button class="btn small" onclick="openSupplier('${s.id}')">Editar</button><button class="btn small danger" onclick="deleteSupplier('${s.id}')">Excluir</button></div></td></tr>`).join(''):'<tr><td colspan="5" class="empty">Nenhum fornecedor cadastrado.</td></tr>'}
+function renderBills(){let q=(document.getElementById('bill-search')?.value||'').toLowerCase(),f=document.getElementById('bill-filter')?.value||'todas';let rows=db.bills.filter(b=>(b.description+' '+supplierName(b.supplierId)).toLowerCase().includes(q)&&(f==='todas'||(f==='paga'?b.paid:!b.paid))).sort((a,b)=>a.due.localeCompare(b.due));document.getElementById('bill-rows').innerHTML=rows.length?rows.map(b=>`<tr><td><strong>${esc(b.description)}</strong></td><td>${esc(supplierName(b.supplierId))}</td><td>${dateBR(b.due)}</td><td><strong>${brl(b.amount)}</strong></td><td>${b.paid?'<span class="pill ok">Paga</span>':billStatus(b)}</td><td><div class="actions">${b.paid?'':`<button class="btn small" onclick="togglePaid('${b.id}')">Marcar paga</button>`}<button class="btn small" onclick="openBill('${b.id}')">Editar</button><button class="btn small danger" onclick="deleteBill('${b.id}')">Excluir</button></div></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Nenhuma conta encontrada.</td></tr>'}
+function modal(title,desc,body,onSave){document.getElementById('modal-root').innerHTML=`<div class="modal-backdrop" id="backdrop"><div class="modal" role="dialog" aria-modal="true"><h2>${title}</h2><p>${desc}</p><form id="edit-form"><div class="form-grid">${body}</div><div class="modal-actions"><button type="button" class="btn" onclick="closeModal()">Cancelar</button><button type="submit" class="btn primary">Salvar</button></div></form></div></div>`;document.getElementById('backdrop').addEventListener('click',e=>{if(e.target.id==='backdrop')closeModal()});document.getElementById('edit-form').addEventListener('submit',e=>{e.preventDefault();if(onSave(new FormData(e.target)))closeModal()});setTimeout(()=>document.querySelector('#edit-form input')?.focus(),30)}
+function closeModal(){document.getElementById('modal-root').innerHTML=''}
+function field(label,name,value='',type='text',required=false,extra=''){return `<div class="form-row"><label for="f-${name}">${label}</label><input class="field" id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${required?'required':''} ${extra}></div>`}
+function selectField(label,name,options,value=''){return `<div class="form-row"><label for="f-${name}">${label}</label><select class="field" id="f-${name}" name="${name}">${options.map(o=>`<option value="${esc(o.value)}" ${o.value===value?'selected':''}>${esc(o.label)}</option>`).join('')}</select></div>`}
+function openProduct(id=''){let p=db.products.find(x=>x.id===id)||{name:'',code:'',category:'',qty:0,min:2,price:0,cost:0};modal(id?'Editar peça':'Cadastrar peça','Preencha as informações básicas do produto.',field('Nome da peça','name',p.name,'text',true,'maxlength="100"')+field('Código / SKU','code',p.code)+field('Categoria','category',p.category)+field('Quantidade atual','qty',p.qty,'number',true,'min="0" step="1"')+field('Estoque mínimo','min',p.min,'number',true,'min="0" step="1"')+field('Preço de venda (R$)','price',p.price,'number',true,'min="0" step="0.01"')+field('Custo (R$)','cost',p.cost,'number',false,'min="0" step="0.01"'),fd=>{let name=fd.get('name').trim(),qty=Number(fd.get('qty')),min=Number(fd.get('min')),price=Number(fd.get('price')),cost=Number(fd.get('cost')||0);if(!name||![qty,min,price,cost].every(Number.isFinite)||qty<0||min<0||price<0||cost<0||!Number.isInteger(qty)||!Number.isInteger(min)){toast('Confira o nome e os valores informados.');return false}let obj={id:id||uid(),name,code:fd.get('code').trim(),category:fd.get('category').trim(),qty,min,price,cost};if(id)db.products=db.products.map(x=>x.id===id?obj:x);else db.products.push(obj);save();toast('Peça salva com sucesso.');return true})}
+function deleteProduct(id){let p=db.products.find(x=>x.id===id);if(p&&confirm(`Excluir a peça “${p.name}”?`)){db.products=db.products.filter(x=>x.id!==id);save();toast('Peça excluída.')}}
+function openMovement(){if(!db.products.length){toast('Cadastre uma peça antes de registrar movimentação.');return}let opts=db.products.map(p=>({value:p.id,label:`${p.name} — ${p.qty} em estoque`}));modal('Movimentar estoque','Registre uma entrada ou saída de peças.',selectField('Peça','productId',opts,opts[0].value)+selectField('Tipo','type',[{value:'entrada',label:'Entrada'},{value:'saida',label:'Saída'}])+field('Quantidade','qty','1','number',true,'min="1" step="1"')+`<div class="form-row full"><label for="f-note">Observação (opcional)</label><input class="field" id="f-note" name="note" placeholder="Ex.: compra, venda, ajuste"></div>`,fd=>{let p=db.products.find(x=>x.id===fd.get('productId')),n=Number(fd.get('qty'));if(!p||!Number.isInteger(n)||n<=0){toast('Informe uma quantidade inteira maior que zero.');return false}if(fd.get('type')==='saida'&&n>p.qty){toast('A saída não pode ser maior que o estoque disponível.');return false}p.qty+=fd.get('type')==='entrada'?n:-n;db.movements.unshift({id:uid(),productId:p.id,type:fd.get('type'),qty:n,note:fd.get('note').trim(),date:localDate()});save();toast('Movimentação registrada.');return true})}
+function openSupplier(id=''){let s=db.suppliers.find(x=>x.id===id)||{name:'',contact:'',phone:'',email:''};modal(id?'Editar fornecedor':'Novo fornecedor','Guarde os dados de contato do fornecedor.',field('Nome da empresa','name',s.name,'text',true)+field('Pessoa de contato','contact',s.contact)+field('Telefone','phone',s.phone,'tel')+field('E-mail','email',s.email,'email'),fd=>{let name=fd.get('name').trim();if(!name){toast('Informe o nome do fornecedor.');return false}let obj={id:id||uid(),name,contact:fd.get('contact').trim(),phone:fd.get('phone').trim(),email:fd.get('email').trim()};if(id)db.suppliers=db.suppliers.map(x=>x.id===id?obj:x);else db.suppliers.push(obj);save();toast('Fornecedor salvo.');return true})}
+function deleteSupplier(id){let s=db.suppliers.find(x=>x.id===id);if(!s)return;if(db.bills.some(b=>b.supplierId===id&&!b.paid)){toast('Há contas em aberto vinculadas a este fornecedor.');return}if(confirm(`Excluir o fornecedor “${s.name}”?`)){db.suppliers=db.suppliers.filter(x=>x.id!==id);save();toast('Fornecedor excluído.')}}
+function openBill(id=''){let b=db.bills.find(x=>x.id===id)||{description:'',supplierId:'',due:localDate(),amount:'',paid:false};let opts=[{value:'',label:'Sem fornecedor'},...db.suppliers.map(s=>({value:s.id,label:s.name}))];modal(id?'Editar conta':'Nova conta a pagar','Cadastre o valor e a data de vencimento.',field('Descrição da conta','description',b.description,'text',true)+selectField('Fornecedor','supplierId',opts,b.supplierId||'')+field('Vencimento','due',b.due,'date',true)+field('Valor (R$)','amount',b.amount,'number',true,'min="0.01" step="0.01"'),fd=>{let description=fd.get('description').trim(),amount=Number(fd.get('amount'));if(!description||!fd.get('due')||!Number.isFinite(amount)||amount<=0){toast('Confira a descrição, vencimento e valor.');return false}let obj={id:id||uid(),description,supplierId:fd.get('supplierId'),due:fd.get('due'),amount,paid:b.paid||false};if(id)db.bills=db.bills.map(x=>x.id===id?obj:x);else db.bills.push(obj);save();toast('Conta salva.');return true})}
+function togglePaid(id){let b=db.bills.find(x=>x.id===id);if(b){b.paid=!b.paid;save();toast(b.paid?'Conta marcada como paga.':'Conta voltou para em aberto.')}}
+function deleteBill(id){let b=db.bills.find(x=>x.id===id);if(b&&confirm(`Excluir a conta “${b.description}”?`)){db.bills=db.bills.filter(x=>x.id!==id);save();toast('Conta excluída.')}}
+function exportBackup(){
+  const payload={app:'Coyote Motos',version:1,exportedAt:new Date().toISOString(),data:db};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`coyote-motos-backup-${localDate()}.json`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);toast('Backup exportado. Guarde o arquivo em local seguro.');
+}
+function importBackup(event){
+  const file=event.target.files?.[0];if(!file)return;
+  const reader=new FileReader();reader.onload=()=>{try{
+    const parsed=JSON.parse(String(reader.result||''));const data=parsed.data||parsed;
+    if(!data||!Array.isArray(data.products)||!Array.isArray(data.suppliers)||!Array.isArray(data.bills))throw new Error('Formato inválido');
+    const validProducts=data.products.every(p=>p&&typeof p.name==='string'&&Number.isFinite(Number(p.qty))&&Number(p.qty)>=0);
+    const validSuppliers=data.suppliers.every(x=>x&&typeof x.name==='string');
+    const validBills=data.bills.every(b=>b&&typeof b.description==='string'&&typeof b.due==='string'&&Number.isFinite(Number(b.amount)));
+    if(!validProducts||!validSuppliers||!validBills)throw new Error('Dados inválidos');
+    if(!confirm('Importar este backup substituirá os dados atuais deste navegador. Deseja continuar?'))return;
+    db={products:data.products,suppliers:data.suppliers,bills:data.bills,movements:Array.isArray(data.movements)?data.movements:[]};
+    localStorage.setItem(KEY,JSON.stringify(db));renderAll();toast('Backup importado com sucesso.');
+  }catch(err){toast('Não foi possível importar. Selecione um backup válido do Coyote Motos.')}finally{event.target.value=''}};
+  reader.readAsText(file);
+}
+let toastTimer;function toast(msg){let root=document.getElementById('toast-root');root.innerHTML=`<div class="toast">${esc(msg)}</div>`;clearTimeout(toastTimer);toastTimer=setTimeout(()=>root.innerHTML='',2800)}
+document.getElementById('today').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'});
+renderAll();
+</script>
+</body>
+</html>
